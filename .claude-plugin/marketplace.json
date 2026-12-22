@@ -1,0 +1,14 @@
+{
+  "name": "akaal-technology",
+  "description": "Free Claude skills from Akaal Technology",
+  "owner": { "name": "Akaal Technology", "url": "https://www.akaaltechnology.com" },
+  "plugins": [
+    {
+      "name": "marketplace-seller",
+      "description": "Sell your things online for a fair price, without getting scammed. Canada and the US.",
+      "source": "./",
+      "category": "productivity",
+      "homepage": "https://github.com/akaaltechnology/marketplace-seller"
+    }
+  ]
+}

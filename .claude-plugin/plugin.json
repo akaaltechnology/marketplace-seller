@@ -1,0 +1,10 @@
+{
+  "name": "marketplace-seller",
+  "description": "Sell your things on Facebook Marketplace, Kijiji, Craigslist and eBay with Claude: listings from photos, prices from real sold prices, checked replies to buyers, scam warnings, pickups and sales tracking. For Canada and the US.",
+  "version": "1.0.0",
+  "author": { "name": "Akaal Technology", "url": "https://www.akaaltechnology.com" },
+  "homepage": "https://github.com/akaaltechnology/marketplace-seller",
+  "repository": "https://github.com/akaaltechnology/marketplace-seller",
+  "license": "MIT",
+  "keywords": ["facebook marketplace", "kijiji", "craigslist", "ebay", "selling", "negotiation", "scam detection", "pricing", "canada"]
+}
