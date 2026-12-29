@@ -76,6 +76,28 @@ class T(unittest.TestCase):
         cases = [dict(wants="available"), dict(wants="price"), dict(wants="offer", offer=30, said="30"), dict(wants="offer", offer=10, said="10"), dict(wants="offer", offer=70, said="70"), dict(wants="yes"), dict(wants="pickup"), dict(wants="pickup", time="2026-12-19"),
                  dict(wants="pickup", time="2026-12-18 10:30"), dict(wants="ship"), dict(wants="hold"), dict(wants="pickup", time="2026-12-26 10:00"), dict(wants="available", item="Oak dresser"), dict(wants="pickup", item="Oak dresser", time="2026-12-19 12:00")]
         for c in cases: m = self.mv(**c); self.assertIn(m["move"], mk.SEND, (c, m["why"])); self.ok("check", "1", m["draft"])
+    def rent(self):
+        self.ok("item", "Basement room", "--add", "--rental", "--list", "600", "--status", "listed", "--facts", "Per month. WiFi and hydro included. Shared kitchen. Available February 1. Deposit $300. No smoking.")
+        return "Basement room"
+    def test_rental_drafts_pass(self):
+        r = self.rent()
+        for c in (dict(wants="available"), dict(wants="price"), dict(wants="offer", offer=500, said="500?"), dict(wants="yes"), dict(wants="pickup"), dict(wants="pickup", time="2026-12-19 11:00")):
+            m = self.mv(item=r, **c); self.assertIn(m["move"], mk.SEND, (c, m["why"])); self.assertNotIn("pickup", m["draft"].lower()); self.ok("check", "1", m["draft"])
+        self.ok("sent", "1"); self.assertIn("viewing set", self.ok("deals"))
+    def test_rental_many_viewings(self):
+        r = self.rent(); a = self.plan(dict(item=r, wants="pickup", time="2026-12-19 11:00"), dict(item=r, buyer="Bo", wants="pickup", time="2026-12-19 12:00"), dict(item=r, buyer="Cy", wants="pickup", time="2026-12-19 12:00"), dict(item=r, buyer="Di", wants="available"))
+        self.assertEqual([m["move"] for m in a], ["PICKUP", "PICKUP", "TIMES", "AVAILABLE"])
+    def test_rental_scams(self):
+        r = self.rent()
+        for s in ("My company will send a cheque for 3 months, refund the difference", "I'll send you a code to check you're real"): self.assertEqual(self.mv(item=r, wants="other", said=s)["move"], "STOP", s)
+        for s in ("I'm out of the country, I'll send the deposit now", "my employer will pay the rent", "can I pay the deposit today without viewing"): m = self.mv(item=r, wants="other", said=s); self.assertEqual(m["move"], "ASK", s); self.assertIn("before viewing", m["why"])
+        self.assertEqual(self.mv(item=r, wants="question", said="how much is the deposit?")["move"], "ANSWER"); self.ok("check", "1", "The deposit is $300."); self.no("check", "1", "The deposit is $400."); self.no("check", "1", "Send me the deposit first"); self.no("check", "1", "Sorry, female tenants only.")
+    def test_rental_lint(self):
+        r = self.rent(); f = Path(self.h, "r.txt"); go = lambda x: (f.write_text("Room for Rent in Basement, Utilities Included\n" + x), str(f))[1]
+        self.assertIn("pets", self.ok("lint", go("Private bedroom, shared kitchen. $600 a month."), "--item", r))
+        for x in ("(Male Renters)", "Ideal for: male students", "Females only", "No kids", "working professionals only", "Couples preferred", "Private note: 550"): self.no("lint", go(x), "--item", r)
+        for x in ("Close to a women's gym", "Great for students at UFV", "Family room with a TV", "Looking for a clean place? Message me"): self.ok("lint", go(x), "--item", r)
+    def test_rented_is_gone(self): r = self.rent(); self.ok("item", r, "--status", "rented"); m = self.mv(item=r, wants="available"); self.assertEqual(m["move"], "SOLD"); self.ok("check", "1", m["draft"])
     def test_haggle_simulation(self):
         """20,000 random buyers: never quote or accept under the lowest, never quote the lowest, never go back up."""
         R = random.Random(1)

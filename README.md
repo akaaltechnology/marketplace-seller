@@ -17,6 +17,7 @@ Send Claude a few photos and say **"sell this"**. Paste your buyers' messages an
 | *Is this buyer a scam?* | A plain answer, and what to do. Knows fake e-Transfer emails, code scams and overpayments |
 | *It's not selling* | What to change, and price drops that never go under your lowest |
 | *What can I sell?* + photos of a room | What's worth listing, what to bundle, what to give away |
+| *Rent out my basement* + photos | An ad, replies to renters, viewing times and a checklist up to move-in |
 | *How much have I made?* | Your totals, with a colourful report |
 
 ## See it work
@@ -64,7 +65,7 @@ It isn't perfect: no check catches every wording, and prices are estimates. Read
 
 ## Tested
 
-22 automated tests cover known tricks (false "we agreed" claims, fake overpayments, double bookings) and 20,000 simulated
+27 automated tests cover known tricks (false "we agreed" claims, fake overpayments, double bookings), rentals, and 20,000 simulated
 haggles. Run them with `python3 skills/marketplace-seller/tests/test_market.py`.
 
 ## Help make it better
