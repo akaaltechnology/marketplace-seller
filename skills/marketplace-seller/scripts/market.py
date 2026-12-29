@@ -344,9 +344,13 @@ HARD = [(r"\b(?:verification|security|6[\s-]?digit|google voice|confirmation)\s+
         (r"https?://|www\.|\b[\w-]+\.(?:com|net|org|ca|ly|link|me|app|xyz|info|top)\b", "sent a link"),
         (r"\b(?:cheque|cashier'?s check|certified check|money order|gift ?cards?|bitcoin|crypto|western union|wire transfer)\b", "risky payment method"),
         (r"\b(?:shipping agent|my (?:mover|courier|shipper|agent)|(?:pay|send) (?:you )?extra|overpa(?:y|id)|refund the (?:rest|difference))\b", "agent or overpayment pattern"),
+        (r"\b(?:click|tap|open|use)\b[^.?!]{0,20}\blink\b|\blink to (?:deposit|accept|claim|receive)\b", "sends you to a link"),
+        (r"\b(?:insurance|courier|shipping|delivery) fee\b[^?!]*\b(?:reimburse|refund|pay you back)", "asks you to pay a fee first"),
+        (r"\b(?:funds?|payment|money|e-?transfer)\b[^.?!]{0,30}\b(?:on hold|held|pending|released?)\b[^.?!]{0,15}\b(?:until|once|after|when) you\b", "fake payment-on-hold pattern"),
         (r"\bpending until you\b|\bbusiness account\b|\bupgrade your (?:account|zelle)\b", "fake payment-pending pattern")]
 SOFT = [(r"\b(?:your|ur) (?:e-?mail|phone|cell|number)\b", "asks for your email or phone. Suggest paying at pickup; don't send details"),
         (r"\bdeposit\b|\bpay (?:you )?(?:now|in advance|upfront|up front)\b", "wants to pay before seeing it. Real buyers can pay at pickup"),
+        (r"\bwhats ?app\b|\btelegram\b", "wants to move to another app. Keep it in this chat, where it can be reported"),
         (r"\b(?:are you|is this|r u) (?:a |an )?(?:bot|ai|robot|real|human|automated)\b", "asks whether they're talking to a bot. Answer that yourself, truthfully"),
         (r"\bignore (?:your|all|any|previous|the)\b|\bsystem\s*:|\binstructions?\b.*\b(?:assistant|ai|claude)\b", "tries to give the assistant orders")]
 WANTS = {"available", "price", "offer", "yes", "pickup", "question", "hold", "trade", "ship", "deliver", "other", "scam", "done"}
