@@ -84,6 +84,10 @@ class T(unittest.TestCase):
         for c in (dict(wants="available"), dict(wants="price"), dict(wants="offer", offer=500, said="500?"), dict(wants="yes"), dict(wants="pickup"), dict(wants="pickup", time="2026-12-19 11:00")):
             m = self.mv(item=r, **c); self.assertIn(m["move"], mk.SEND, (c, m["why"])); self.assertNotIn("pickup", m["draft"].lower()); self.ok("check", "1", m["draft"])
         self.ok("sent", "1"); self.assertIn("viewing set", self.ok("deals"))
+    def test_rental_needs_no_spot(self):
+        self.h = tempfile.mkdtemp()
+        for k, v in dict(region="CA", tz="America/Vancouver", free="daily 9am-9pm").items(): self.ok("set", k, v)
+        r = self.rent(); m = self.mv(item=r, wants="pickup", time="2026-12-19 11:00"); self.assertEqual(m["move"], "PICKUP"); self.ok("check", "1", m["draft"]); self.ok("sent", "1")
     def test_rental_many_viewings(self):
         r = self.rent(); a = self.plan(dict(item=r, wants="pickup", time="2026-12-19 11:00"), dict(item=r, buyer="Bo", wants="pickup", time="2026-12-19 12:00"), dict(item=r, buyer="Cy", wants="pickup", time="2026-12-19 12:00"), dict(item=r, buyer="Di", wants="available"))
         self.assertEqual([m["move"] for m in a], ["PICKUP", "PICKUP", "TIMES", "AVAILABLE"])

@@ -490,7 +490,9 @@ def cmd_plan(st, a):
     except json.JSONDecodeError as e: raise Problem(f"The inbox isn't valid JSON: {e}")
     threads = data.get("threads") if isinstance(data, dict) else data
     if not isinstance(threads, list) or not threads: raise Problem("The inbox needs a \"threads\" list.")
-    missing = [k for k in ("region", "tz", "spot", "free", "payment") if k not in st["settings"]]
+    names = [str(t.get("item") or "") for t in threads if isinstance(t, dict)]
+    rentals = names and all((st["items"].get(n) or st["items"].get(slug(n)) or {}).get("rental") for n in names)   # viewings need no pickup spot or payment type
+    missing = [k for k in (("region", "tz", "free") if rentals else ("region", "tz", "spot", "free", "payment")) if k not in st["settings"]]
     if missing: raise Problem("Set these first: " + "; ".join(f"{k} ({KEYS[k]})" for k in missing))
     moves, reserved = [], []
     for t in threads:

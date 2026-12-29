@@ -65,7 +65,7 @@ It isn't perfect: no check catches every wording, and prices are estimates. Read
 
 ## Tested
 
-27 automated tests cover known tricks (false "we agreed" claims, fake overpayments, double bookings), rentals, and 20,000 simulated
+28 automated tests cover known tricks (false "we agreed" claims, fake overpayments, double bookings), rentals, and 20,000 simulated
 haggles. Run them with `python3 skills/marketplace-seller/tests/test_market.py`.
 
 ## Help make it better
