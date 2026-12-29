@@ -1,6 +1,6 @@
 ---
 name: marketplace-seller
-description: "Sell things on Facebook Marketplace, Kijiji, Craigslist, eBay or OfferUp, in Canada or the US. Writes the listing from photos, prices it from real sold prices, drafts a checked reply to every buyer, negotiates without revealing the lowest price, spots scams, books pickups, plans price drops, bundles, finds flips and tracks sales. Use whenever someone shares photos of something to sell, pastes buyer messages, or says sell this, what's this worth, answer my buyers, is this buyer a scam, lowball offer, it's not selling, what can I sell, is this a good flip, or how much have I made, even if they don't name Marketplace."
+description: "Sell things on Facebook Marketplace, Kijiji, Craigslist, eBay or OfferUp, in Canada or the US. Writes the listing from photos, prices it from real sold prices, drafts a checked reply to every buyer, negotiates without revealing the lowest price, spots scams, books pickups, plans price drops, bundles, finds flips and tracks sales. Also advertises a room, suite or home for rent, answers renters and books viewings. Use whenever someone shares photos of something to sell, pastes buyer messages, or says sell this, what's this worth, answer my buyers, is this buyer a scam, lowball offer, it's not selling, what can I sell, is this a good flip, how much have I made, rent out my basement, or room for rent, even if they don't name Marketplace."
 ---
 
 # Marketplace seller
@@ -24,6 +24,7 @@ next time. Without that, haggling history is lost and a buyer could be offered a
 | "Sell this", a listing, cross-posting | `references/listing.md` | `item`, `lint`, `when` |
 | A price | `references/pricing.md` | `price` |
 | Buyers answered, offers, scams, pickups | `references/buyers.md` | `plan`, `check`, `sent`, `report`, `book`, `fell-through` |
+| A room, suite or home for rent | `references/rentals.md` | `item --rental`, `lint`, `plan`, `check` |
 | Better photos | `references/photos.md` | `scripts/photos.py` |
 | It's not selling, bundles, flips, what's worth selling, sales totals | `references/after.md` | `relist`, `bundle`, `flip`, `sold`, `sales` |
 

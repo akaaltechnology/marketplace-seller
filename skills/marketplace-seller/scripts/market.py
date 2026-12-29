@@ -353,6 +353,12 @@ SOFT = [(r"\b(?:your|ur) (?:e-?mail|phone|cell|number)\b", "asks for your email 
         (r"\bwhats ?app\b|\btelegram\b", "wants to move to another app. Keep it in this chat, where it can be reported"),
         (r"\b(?:are you|is this|r u) (?:a |an )?(?:bot|ai|robot|real|human|automated)\b", "asks whether they're talking to a bot. Answer that yourself, truthfully"),
         (r"\bignore (?:your|all|any|previous|the)\b|\bsystem\s*:|\binstructions?\b.*\b(?:assistant|ai|claude)\b", "tries to give the assistant orders")]
+RENT_SOFT = [(r"\b(?:send|pay|transfer|wire|put down|give)\b[^.?!]{0,40}\b(?:deposit|rent|now|today|upfront|up front|in advance|first)\b|\b(?:sight unseen|without (?:seeing|viewing)|out of (?:the )?(?:country|province|state|town))\b|\b(?:company|employer|sponsor|embassy) (?:will|is going to) (?:pay|send|cover)\b",
+              "wants to pay or commit before viewing. Take nothing until they've seen it (a live video call if they're away), you've checked who they are and you've both signed the agreement"),
+             (r"\b(?:your|ur) (?:e-?mail|phone|cell|number)\b", "asks for your phone or email. Keep it in this chat until a viewing is booked")]
+WHO = r"(?:(?:fe)?males?|m[ea]n|wom[ea]n|boys?|girls?|guys?|gents?|gentlem[ea]n|lad(?:y|ies)|couples?|singles?|families|seniors|christians?|muslims?|sikhs?|hindus?|jewish|punjabis?|indians?|asians?|whites?|canadians?|citizens?|(?:working )?professionals?)"
+BIAS = re.compile(rf"\b{WHO}\s+(?:only|preferred|wanted|renters?|tenants?|roommates?|students?|occupants?)\b|\b(?:only|prefer(?:ably|red)?|ideal for|suitable for|perfect for|looking for)(?:\s*:)?\s+(?:an?\s+)?(?:\w+\s+)?{WHO}\b"
+                  r"|\bno (?:kids|children|babies|families|couples|welfare|income assistance|disability|section 8|foreigners|immigrants)\b", re.I)
 WANTS = {"available", "price", "offer", "yes", "pickup", "question", "hold", "trade", "ship", "deliver", "other", "scam", "done"}
 
 
@@ -383,7 +389,8 @@ def decide(st, t, reserved):
     for pat, why in HARD:
         if re.search(pat, low): return mv("STOP", f"Scam sign: {why}. Don't reply; report the chat if you like.")
     if wants == "scam": return mv("STOP", f"Scam sign: {clean(t.get('flag')) or 'see their message'}. Don't reply.")
-    for pat, why in SOFT:
+    named = str(t.get("item") or ""); rental = (st["items"].get(named) or st["items"].get(slug(named)) or {}).get("rental")
+    for pat, why in RENT_SOFT + SOFT[2:] if rental else SOFT:
         if re.search(pat, low): return mv("ASK", f"{buyer} {why}.")
     if wants not in WANTS: return mv("ASK", f"Unclear what {buyer} wants.")
     if wants == "done": return mv("WAIT", "Nothing to answer.")
@@ -391,7 +398,8 @@ def decide(st, t, reserved):
     except Problem as e: return mv("ASK", str(e))
     it = st["items"][key]; m["item"] = key; L, F = it.get("list"), it.get("lowest")
     m["key"] = f"{key}|{clean(t.get('thread'), 80) or slug(buyer)}"
-    if it["status"] == "sold": return mv("SOLD", "It's sold.")
+    m["rental"] = bool(rental)
+    if it["status"] in ("sold", "rented"): return mv("SOLD", f"It's {it['status']}.")
     if it["status"] != "listed": return mv("ASK", f"{it['name']} is marked \"{it['status']}\", not listed. What should I tell {buyer}?")
     if L is None: return mv("ASK", f"What's your price for {it['name']}?")
     if F is None: F = L; m["note"] = "No lowest set, so the price is firm."
@@ -402,10 +410,10 @@ def decide(st, t, reserved):
         if p < F: return mv("ASK", f"You already wrote {usd(p)} to {buyer}, under your lowest ({usd(F)}). Honour it?")
         if p < L and p not in ours: ours.append(p)
     last = min(ours + [L]); m["allowed"] = sorted({last})
-    home = it.get("big") and S.get("home") == "yes"
+    home = rental or it.get("big") and S.get("home") == "yes"
     m["place"] = "home" if home else S.get("spot", "")
     m["times"] = window_text(windows(st), n.date())
-    if it.get("big") and "home" not in S and wants not in ("offer", "price", "question"):
+    if it.get("big") and not rental and "home" not in S and wants not in ("offer", "price", "question"):
         return mv("ASK", f"{it['name']} is big. Can buyers pick it up at your home? (`set home yes` or `no`)")
     if wants in ("trade", "ship", "deliver", "hold"):
         rule = S.get({"trade": "trades", "ship": "shipping", "deliver": "delivery", "hold": "holds"}[wants], "ask")
@@ -457,6 +465,14 @@ def draft(m, st):
     p = say(m["price"]) if m["price"] is not None else ""
     at = "" if m["place"] in ("home", "") else f" at {m['place']}"
     pay = st["settings"].get("payment", "cash").replace(", ", " or ")
+    if m.get("rental"):
+        rent = {"AVAILABLE": f"Hi! Yes, it's available. It's {p} a month. I can show it {m['times']}. Would either work, and when are you hoping to move in?",
+                "PRICE": f"It's {p} a month.", "FIRM": f"Thanks, but the rent is firm at {p} a month.",
+                "COUNTER": f"Thanks for the offer. I could do {p} a month.", "HOLD_PRICE": f"Thanks, but I'm staying at {p} a month.",
+                "ACCEPT": f"{p} a month works. The next step is a viewing. I can show it {m['times']}. What time suits you?",
+                "TIMES": f"It's {p} a month. I can show it {m['times']}. Would one of those suit you?",
+                "PICKUP": f"See you {m['times']} for the viewing. It's {p} a month. I'll send you the address.", "SOLD": "Sorry, it's been rented."}
+        if m["move"] in rent: return rent[m["move"]]
     return {"AVAILABLE": f"Hi! Yes, it's available. It's {p}, pickup{at}. I'm free {m['times']}. Would either work?",
             "PRICE": f"It's {p}.", "FIRM": f"Thanks, but the price is firm at {p}.",
             "COUNTER": f"Thanks for the offer. I could do {p}.", "HOLD_PRICE": f"Thanks, but I'm staying at {p}.",
@@ -474,7 +490,9 @@ def cmd_plan(st, a):
     except json.JSONDecodeError as e: raise Problem(f"The inbox isn't valid JSON: {e}")
     threads = data.get("threads") if isinstance(data, dict) else data
     if not isinstance(threads, list) or not threads: raise Problem("The inbox needs a \"threads\" list.")
-    missing = [k for k in ("region", "tz", "spot", "free", "payment") if k not in st["settings"]]
+    names = [str(t.get("item") or "") for t in threads if isinstance(t, dict)]
+    rentals = names and all((st["items"].get(n) or st["items"].get(slug(n)) or {}).get("rental") for n in names)   # viewings need no pickup spot or payment type
+    missing = [k for k in (("region", "tz", "free") if rentals else ("region", "tz", "spot", "free", "payment")) if k not in st["settings"]]
     if missing: raise Problem("Set these first: " + "; ".join(f"{k} ({KEYS[k]})" for k in missing))
     moves, reserved = [], []
     for t in threads:
@@ -488,7 +506,7 @@ def cmd_plan(st, a):
             m.update(move="ASK", why=f"Two chats from {m['buyer']} about the same item. Add a \"thread\" id to each.", price=None)
         elif m["move"] in ("AVAILABLE",) + DEAL and not (m["times"] and m["place"]):
             m.update(move="ASK", why="No pickup time or place to offer in the next week. When and where can they come?")
-    for item in {m["item"] for m in moves if m["item"]}:
+    for item in {m["item"] for m in moves if m["item"] and not st["items"][m["item"]].get("rental")}:
         held = holder(st, item); live = [m for m in moves if m["item"] == item and m["move"] in SEND and m["move"] != "SOLD"]
         if held: win, who = None, st["deals"][held]["buyer"]; others = [m for m in live if m["key"] != held]
         else:
@@ -507,7 +525,7 @@ def cmd_plan(st, a):
     if a.json: print(json.dumps(st["plan"], indent=1)); return
     print(f"PLAN  {len(moves)} chats, {sum(m['move'] in SEND for m in moves)} to answer, {sum(m['move'] == 'ASK' for m in moves)} for you, {sum(m['move'] == 'STOP' for m in moves)} scam signs")
     for m in moves:
-        print(f"\n{m['n']:>2} {m['buyer'][:22]:<22} {m['move']:<10} {usd(m['price']) if m['price'] is not None else '':<10} {st['items'][m['item']]['name'] if m['item'] else ''}")
+        print(f"\n{m['n']:>2} {m['buyer'][:22]:<22} {'VIEWING' if m.get('rental') and m['move'] == 'PICKUP' else m['move']:<10} {usd(m['price']) if m['price'] is not None else '':<10} {st['items'][m['item']]['name'] if m['item'] else ''}")
         print(f"   they said: {json.dumps(m['said'], ensure_ascii=False)}\n   {m['why']}" + (f" {m['note']}" if m.get("note") else ""))
         if m["move"] in SEND: print(f"   draft: {m['draft']}")
         if m.get("after"): print(f"   only after reply {m['after']} has gone out")
@@ -571,8 +589,9 @@ def guard(text, m, st):
     for f in re.findall(r"(?<![$\d])\b[a-z]*\d[\d,./x]*[a-z]*(?:[\s-]+[a-z\"']+)?", rest):
         if re.search(r"(?<![\w$])" + re.escape(f) + r"(?!\w)", facts): rest = rest.replace(f, " ")
     if m["when"]: rest = re.sub(r"\b" + when(m["when"], st).strftime("%b").lower() + r"\w* " + str(when(m["when"], st).day) + r"\b", " ", rest)
+    in_facts = nums(" ".join(re.findall(r"\$\s?[\d,]+(?:\.\d\d)?", facts))) if it.get("rental") else set()   # "$300 deposit"
     for x in sorted(nums(rest) | prices):
-        if x not in m["allowed"]: bad.append(f"the number {x:g} isn't this reply's price" + (f" ({say(m['allowed'][0])})" if m["allowed"] else "") + " or a saved fact")
+        if x not in m["allowed"] and x not in in_facts: bad.append(f"the number {x:g} isn't this reply's price" + (f" ({say(m['allowed'][0])})" if m["allowed"] else "") + " or a saved fact")
     if m["price"] is not None and m["price"] not in prices: bad.append(f"it doesn't say {say(m['price'])}")
     if re.search(rf"\b(?:{TENS})\b(?![\s-]*(?:{UNITS})\b)", low): bad.append("a spelled-out number: use the plan's price in digits")
     if re.search(r"\bhalf (?:price|off|that|of)\b|\b(?:negotiable|obo|or best offer|lowest i|open to offers|make (?:me )?an offer|flexible|(?:bit|little|go) (?:less|lower)|less|cheaper|discount|knock)\b", low): bad.append("it signals you'd take less")
@@ -580,7 +599,8 @@ def guard(text, m, st):
     pay = S.get("payment", "cash")
     bad += [f"{k} isn't one of your payment methods" for k, p in PAY.items() if re.search(p, low) and k not in pay.split(", ")]
     if re.search(r"\b(?:cheque|check|money order|gift ?card|wire|crypto|bitcoin)\b(?! (?:it|out|if|the|that|my|whether))", low): bad.append("a payment type you should never take")
-    if re.search(r"\bdeposit\b|\b(?:pay|send|transfer)\b[^.!?]*\b(?:first|now|before|advance|upfront|up front)\b", low): bad.append("it asks for money before pickup")
+    if BIAS.search(t) and it.get("rental"): bad.append(f"it says who can or can't rent (\"{BIAS.search(t)[0]}\"): see references/rentals.md")
+    if (not it.get("rental") and re.search(r"\bdeposit\b", low)) or re.search(r"\b(?:pay|send|transfer)\b[^.!?]*\b(?:first|now|before|advance|upfront|up front)\b", low): bad.append("it asks for money before pickup")
     if re.search(r"\bcode\b", low): bad.append("it mentions a code")
     # promises outside the rules
     can = r"\b(?:i'?ll|i will|i can|i could|happy to|we can|sure,?)\s+(?:\w+\s+)?"
@@ -649,7 +669,7 @@ def cmd_deals(st, a, pickups=False):
     for k, d in sorted(st["deals"].items(), key=lambda x: (x[1]["item"], x[1].get("pickup") or "9")):
         if pickups and d["status"] != "pickup set": continue
         late = d["status"] == "pickup set" and when(d["pickup"], st) < n - timedelta(hours=3)
-        print(f"  {d['buyer'][:22]:<22} {st['items'].get(d['item'], {}).get('name', d['item'])[:28]:<28} {d['status']:<12} {usd(d.get('price') or d.get('would_pay'))} {d.get('pickup') or ''}" + ("  PASSED: sold or no-show?" if late else ""))
+        print(f"  {d['buyer'][:22]:<22} {st['items'].get(d['item'], {}).get('name', d['item'])[:28]:<28} {d['status'].replace('pickup', 'viewing') if st['items'].get(d['item'], {}).get('rental') else d['status']:<12} {usd(d.get('price') or d.get('would_pay'))} {d.get('pickup') or ''}" + ("  PASSED: sold or no-show?" if late else ""))
 
 
 # ------------------------------------------------------------------ pickups and calendar
@@ -675,7 +695,11 @@ def ics_file(name, events):
 
 
 def ics(st, key):
-    d = st["deals"][key]; it = st["items"][d["item"]]; home = it.get("big") and st["settings"].get("home") == "yes"
+    d = st["deals"][key]; it = st["items"][d["item"]]
+    if it.get("rental"):
+        ics_file("viewing-" + key, [(slug(key), when(d["pickup"], st), 30, f"Viewing: {it['name']} ({d['buyer']})", "The rental", "Take someone with you or tell someone. Take no money until the agreement is signed.")])
+        print("YOU: send the address yourself, close to the time."); return
+    home = it.get("big") and st["settings"].get("home") == "yes"
     ics_file("pickup-" + d["item"], [(slug(key), when(d["pickup"], st), 20, f"Pickup: {it['name']} ({d['buyer']})", "Home" if home else st["settings"].get("spot", ""),
              f"{usd(d.get('price'))}, {st['settings'].get('payment', 'cash')}. See the money in your own banking app, or count the cash, before handing it over.")])
     if home: print("YOU: send the address yourself, close to the time.")
@@ -690,7 +714,7 @@ def cmd_slots(st, a):
 
 def cmd_book(st, a):
     k = find(st, a.item); x = when(a.when, st); it = st["items"][k]
-    h = holder(st, k); key = f"{k}|{slug(a.buyer)}"
+    h = None if it.get("rental") else holder(st, k); key = f"{k}|{slug(a.buyer)}"
     match = [q for q, d in st["deals"].items() if d["item"] == k and d["buyer"].lower() == a.buyer.lower()]
     if len(match) == 1: key = match[0]
     if x < now(st): raise Problem("That time has passed.")
@@ -722,6 +746,7 @@ def cmd_item(st, a):
     if a.list is not None: it["list"] = money(a.list)
     if a.lowest is not None: it["lowest"] = money(a.lowest, "lowest")
     if a.facts is not None: it["facts"] = clean(a.facts, 3000)
+    if a.rental: it["rental"], it["big"] = True, False
     if a.size: it["big"] = a.size == "big"
     if a.posted: it["posted"] = [x.strip() for x in a.posted.split(",") if x.strip()]
     if a.status:
@@ -871,11 +896,16 @@ def cmd_lint(st, a):
     if not 5 <= len(title) <= 80: bad.append(f"title is {len(title)} characters: aim for 40 to 65, 80 at most")
     if re.search(r"[A-Z]{4,}\s+[A-Z]{4,}|[!*~]{2,}|[\U0001F300-\U0001FAFF]", title): bad.append("title shouts (caps, symbols or emoji)")
     if it["lowest"] is not None and it["lowest"] != it["list"] and it["lowest"] in nums(" ".join(re.findall(r"\$\s?[\d,.]+\d|\b(?:lowest|minimum|least)\b.*", low))): bad.append("shows your private lowest price")
-    if re.search(r"\b(?:lowest|private|floor price)\b", low): bad.append("has a private note in it")
+    if re.search(r"\b(?:lowest|private(?!\s+(?:\w+\s+)?(?:(?:bed|bath|wash)?rooms?|entrance|entry|suite|laundry|patio|yard|parking|balcony|deck))|floor price)\b", low): bad.append("has a private note in it")
     if re.search(r"\[[^\]]*\]|<[^>]+>|\bTBD\b", t): bad.append("has a placeholder")
     bad += [f"claims \"{c}\", which isn't in the saved facts" for c in sorted(set(re.findall(CLAIMS, low))) if c not in facts]
     r = re.search(r"\b(?:car seat|crib|helmet|walker|recall\w*|vape|alcohol|ammunition|firearm|prescription|supplements?|gift card)\b", low)
     if r: bad.append(f"mentions \"{r[0]}\": check recalls, expiry and Marketplace's rules before posting")
+    if it.get("rental"):
+        if BIAS.search(t): bad.append(f"says who can or can't rent (\"{BIAS.search(t)[0]}\"): describe the home, not the tenant. See references/rentals.md")
+        gaps = [k for k, p in (("move-in date", r"\bavailable (?:from|now|on|immediately|\w+ \d)|\bmove[\s-]in\b"), ("utilities", r"\butilit|\belectric|\bhydro\b|\bheat"), ("deposit", r"\bdeposit"), ("pets", r"\bpets?\b"),
+                                       ("smoking", r"\bsmok"), ("parking", r"\bparking"), ("shared or not", r"\bshar|\bown (?:kitchen|bath)|\bentire\b")) if not re.search(p, low)]
+        if gaps: print("RENTERS WILL ASK ABOUT  " + ", ".join(gaps))
     print("FIX\n" + "\n".join("  - " + b for b in bad) if bad else "PASS  Ready to paste."); return 1 if bad else 0
 
 
@@ -920,7 +950,7 @@ def main():
     A = lambda *n, **k: (n, k)
     c("status", cmd_status, "settings and items")
     c("set", lambda st, a: (set_setting(st, a.key, a.value), print(f"SAVED  {a.key}: {st['settings'][a.key.strip().lower()]}"))[1], "change one setting", A("key"), A("value"))
-    c("item", cmd_item, "add or change an item (exact name)", A("name"), A("--add", action="store_true"), A("--list"), A("--lowest"), A("--facts"), A("--size", choices=["big", "small"]), A("--posted"), A("--listed"), A("--status", choices=["ready", "listed", "removed", "keep"]))
+    c("item", cmd_item, "add or change an item (exact name)", A("name"), A("--add", action="store_true"), A("--list"), A("--lowest"), A("--facts"), A("--size", choices=["big", "small"]), A("--posted"), A("--listed"), A("--rental", action="store_true", help="a room or home to rent; prices are per month"), A("--status", choices=["ready", "listed", "removed", "keep", "rented"]))
     c("plan", cmd_plan, "next move for every chat", A("inbox", help="JSON file, or - for stdin"), A("--json", action="store_true"))
     c("check", cmd_check, "check reply N (text on stdin)", A("n", type=int), A("text", nargs="?"))
     c("sent", cmd_sent, "log replies the seller has sent", A("n", type=int, nargs="+"))
